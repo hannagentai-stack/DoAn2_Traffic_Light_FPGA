@@ -65,6 +65,39 @@ foreach {port active bit} {KEY 101 0 KEY 011 1 SW 10 2 SW 01 3} {
 }
 puts "PASS: all four controls reject bounce on press and release"
 
+# Verify toggle switches converge despite periodic 1-clock EMI spikes during
+# transition (which stalled the old reset-to-0 filter) and hold steady under spikes.
+foreach {active bit} {10 2 01 3} {
+    boot
+    for {set k 0} {$k < 3} {incr k} {
+        force SW $active
+        run 40ns
+        force SW 11
+        run 20ns
+    }
+    force SW $active
+    run 40ns
+    set clean [value control_clean]
+    check {[string index $clean [expr {3-$bit}]] eq "0"} "SW bit $bit stalled under noisy toggle-on"
+    for {set k 0} {$k < 5} {incr k} {
+        force SW 11
+        run 20ns
+        force SW $active
+        run 40ns
+        check {[value control_clean] eq $clean} "SW bit $bit flickered under steady-state spikes"
+    }
+    for {set k 0} {$k < 3} {incr k} {
+        force SW 11
+        run 40ns
+        force SW $active
+        run 20ns
+    }
+    force SW 11
+    run 40ns
+    check {[value control_clean] eq "1111"} "SW bit $bit stalled under noisy toggle-off"
+}
+puts "PASS: toggle switches converge and hold cleanly under intermittent spikes"
+
 # Full first second after each special-mode exit, independent of blink phase.
 foreach {port active phase counter initial} {
     KEY 101 00 dem_lan_a 25

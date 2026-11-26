@@ -62,18 +62,31 @@ end entity traffic_light_top;
 
 architecture structural of traffic_light_top is
 
-    -- 10 ms stable input qualification at 50 MHz; shortened only for simulation.
+    -- 10 ms stable reset release qualification at 50 MHz; shortened only for simulation.
     function debounce_cycles(sim : boolean) return positive is
     begin
         if sim then return 3; else return 500000; end if;
     end function;
-    constant DEBOUNCE_LIMIT : positive := debounce_cycles(SIMULATION);
+    -- Control input integrator: ~0.5 ms sample period (24,999 clocks, non-harmonic
+    -- with the 50,000-clock 7-seg scan) x 40 steps = ~20 ms transition with full hysteresis.
+    function sample_divider_cycles(sim : boolean) return positive is
+    begin
+        if sim then return 1; else return 24999; end if;
+    end function;
+    function integrator_limit(sim : boolean) return positive is
+    begin
+        if sim then return 4; else return 40; end if;
+    end function;
+    constant DEBOUNCE_LIMIT   : positive := debounce_cycles(SIMULATION);
+    constant SAMPLE_DIV_LIMIT : positive := sample_divider_cycles(SIMULATION);
+    constant INTEGRATOR_MAX   : positive := integrator_limit(SIMULATION);
     signal reset_meta, reset_sync : std_logic := '0';
     signal reset_count : natural range 0 to DEBOUNCE_LIMIT - 1 := 0;
     signal rst_n_s : std_logic := '0';
+    signal sample_div_count : natural range 0 to SAMPLE_DIV_LIMIT - 1 := 0;
     signal control_meta, control_sync, control_clean : std_logic_vector(3 downto 0) := (others => '1');
-    type debounce_counts is array (0 to 3) of natural range 0 to DEBOUNCE_LIMIT - 1;
-    signal control_count : debounce_counts := (others => 0);
+    type integrator_counts is array (0 to 3) of natural range 0 to INTEGRATOR_MAX;
+    signal control_integrator : integrator_counts := (others => INTEGRATOR_MAX);
     attribute altera_attribute : string;
     attribute altera_attribute of reset_meta, reset_sync, control_meta, control_sync : signal is
         "-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS";
@@ -155,27 +168,41 @@ begin
         end if;
     end process;
 
-    -- Each control is qualified independently, on both press and release.
+    -- Each control is filtered independently with a slow-sampled saturating
+    -- up/down integrator so isolated EMI spikes cannot stall switch transitions.
     process(CLOCK_50, rst_n_s)
     begin
         if rst_n_s = '0' then
-            control_meta <= (others => '1');
-            control_sync <= (others => '1');
-            control_clean <= (others => '1');
-            control_count <= (others => 0);
+            sample_div_count   <= 0;
+            control_meta       <= (others => '1');
+            control_sync       <= (others => '1');
+            control_clean      <= (others => '1');
+            control_integrator <= (others => INTEGRATOR_MAX);
         elsif rising_edge(CLOCK_50) then
             control_meta <= SW & KEY(2 downto 1);
             control_sync <= control_meta;
-            for i in 0 to 3 loop
-                if control_sync(i) = control_clean(i) then
-                    control_count(i) <= 0;
-                elsif control_count(i) = DEBOUNCE_LIMIT - 1 then
-                    control_clean(i) <= control_sync(i);
-                    control_count(i) <= 0;
-                else
-                    control_count(i) <= control_count(i) + 1;
-                end if;
-            end loop;
+            if sample_div_count = SAMPLE_DIV_LIMIT - 1 then
+                sample_div_count <= 0;
+                for i in 0 to 3 loop
+                    if control_sync(i) = '1' then
+                        if control_integrator(i) < INTEGRATOR_MAX then
+                            control_integrator(i) <= control_integrator(i) + 1;
+                        end if;
+                        if control_integrator(i) >= INTEGRATOR_MAX - 1 then
+                            control_clean(i) <= '1';
+                        end if;
+                    else
+                        if control_integrator(i) > 0 then
+                            control_integrator(i) <= control_integrator(i) - 1;
+                        end if;
+                        if control_integrator(i) <= 1 then
+                            control_clean(i) <= '0';
+                        end if;
+                    end if;
+                end loop;
+            else
+                sample_div_count <= sample_div_count + 1;
+            end if;
         end if;
     end process;
 
