@@ -16,8 +16,7 @@ Thiết kế hệ thống điều khiển đèn giao thông ngã tư 2 làn (Là
 │   └── tb_traffic_light_top.vhd   # Testbench tự kiểm chứng (7 kịch bản + concurrent assertions)
 ├── bitstream/
 │   ├── traffic_light_top.sof      # Nạp SRAM qua JTAG (USB-Blaster)
-│   ├── traffic_light_top.jic      # Nạp Flash EPCS4 (SFL EP4CE6)
-│   └── traffic_light_top_epcs16.jic # Nạp Flash EPCS16 (SFL EP4CE6)
+│   └── traffic_light_top.jic      # Nạp Flash EPCS4 (SFL EP4CE6)
 └── README.md
 ```
 
@@ -72,7 +71,6 @@ Chọn giao tiếp **USB-Blaster** và chọn đúng tệp trong thư mục `bit
 | --- | --- |
 | `bitstream/traffic_light_top.sof` | Nạp trực tiếp vào SRAM qua JTAG (chạy thử nhanh, mất khi tắt nguồn) |
 | `bitstream/traffic_light_top.jic` | Nạp lưu trữ vào Flash **EPCS4** (SFL `EP4CE6`) |
-| `bitstream/traffic_light_top_epcs16.jic` | Nạp lưu trữ vào Flash **EPCS16** (SFL `EP4CE6`) |
 
 ## 5. Kết quả tổng hợp & kiểm chứng (Quartus 20.1, `SIMULATION = false`)
 
